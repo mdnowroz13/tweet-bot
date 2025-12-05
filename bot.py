@@ -47,19 +47,21 @@ SYSTEM_PROMPT = (
 # --- 3. CORE FUNCTIONS ---
 
 def get_twitter_client():
-    """Authenticates and returns the Tweepy API client."""
-    logging.info("Authenticating Twitter Client...")
+    """Authenticates and returns the Tweepy Client (API v2)."""
+    logging.info("Authenticating Twitter Client (v2)...")
     if not all([TWITTER_CONSUMER_KEY, TWITTER_CONSUMER_SECRET, TWITTER_ACCESS_TOKEN, TWITTER_ACCESS_TOKEN_SECRET]):
         logging.error("FATAL: Missing Twitter credentials. Cannot proceed.")
         return None
     try:
-        # Authenticate using OAuth 1.0a User Context
-        auth = tweepy.OAuthHandler(TWITTER_CONSUMER_KEY, TWITTER_CONSUMER_SECRET)
-        auth.set_access_token(TWITTER_ACCESS_TOKEN, TWITTER_ACCESS_TOKEN_SECRET)
-        api = tweepy.API(auth)
-        api.verify_credentials()
-        logging.info("Twitter Authentication Successful.")
-        return api
+        # Authenticate using Twitter API v2 (Client)
+        client = tweepy.Client(
+            consumer_key=TWITTER_CONSUMER_KEY,
+            consumer_secret=TWITTER_CONSUMER_SECRET,
+            access_token=TWITTER_ACCESS_TOKEN,
+            access_token_secret=TWITTER_ACCESS_TOKEN_SECRET
+        )
+        logging.info("Twitter Client (v2) created.")
+        return client
     except Exception as e:
         logging.error(f"ERROR: Twitter Authentication Failed. Check API Keys/Permissions: {e}")
         return None
@@ -101,11 +103,12 @@ def generate_tweet_content(topic):
     
     return "AI generation failed. Posting a generic safety tweet. #BotFail #AI"
 
-def post_tweet(api, tweet_text):
-    """Posts a single tweet."""
+def post_tweet(client, tweet_text):
+    """Posts a single tweet using API v2."""
     try:
-        api.update_status(tweet_text)
+        response = client.create_tweet(text=tweet_text)
         logging.info(f"SUCCESS: Tweet posted: {tweet_text}")
+        logging.info(f"Response ID: {response.data['id']}")
         return True
     except tweepy.errors.TweepyException as e:
         logging.error(f"ERROR: Failed to post tweet to X: {e}")
@@ -120,15 +123,17 @@ if __name__ == "__main__":
         logging.error("FATAL: GEMINI_API_KEY is missing. AI generation will fail.")
 
     # 1. Get Twitter Client
-    api = get_twitter_client()
-    if not api:
-        exit() # Terminate the action if Twitter auth fails
+    client = get_twitter_client()
+    if not client:
+        exit(1) # Terminate the action if Twitter auth fails
     
     # 2. Select Topic and Generate Content
     random_topic = random.choice(TOPIC_PROMPTS)
     final_tweet = generate_tweet_content(random_topic)
     
     # 3. Post to Twitter
-    post_tweet(api, final_tweet)
+    success = post_tweet(client, final_tweet)
+    if not success:
+        exit(1) # Fail the GitHub Action if posting fails
 
     logging.info("Script finished execution. Next run scheduled by GitHub Actions.")
